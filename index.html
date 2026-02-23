@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>The Descent: High Contrast</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            position: fixed;
+        }
+        
+        #game-wrapper {
+            position: relative;
+            display: flex;
+            height: 100%;
+            width: 100%;
+            background: #fff;
+            overflow: hidden;
+            transition: background 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .pillar {
+            width: 60px;
+            height: 100%;
+            position: relative;
+            z-index: 20;
+            flex-shrink: 0;
+            will-change: transform;
+            transition: background 1s ease;
+        }
+
+        .pillar-left { border-right: 4px solid rgba(0,0,0,0.1); }
+        .pillar-right { border-left: 4px solid rgba(0,0,0,0.1); }
+
+        .pillar-design {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 200%;
+            background-size: 100% 100px;
+            will-change: transform;
+        }
+
+        .angel-pillar { background: linear-gradient(90deg, #f8f8f8 0%, #eee 50%, #f8f8f8 100%); }
+        .angel-design { background-image: linear-gradient(0deg, rgba(200, 200, 200, 0.5) 2px, transparent 2px); background-size: 100% 50px; opacity: 0.5; }
+        .human-pillar { background: #475569; }
+        .demon-pillar { background: #450a0a; }
+        .lucifer-pillar { background: #000; }
+
+        canvas { display: block; flex-grow: 1; z-index: 10; width: 100%; height: 100%; }
+
+        #ui-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        .btn { pointer-events: auto; cursor: pointer; transition: transform 0.1s ease; touch-action: manipulation; }
+        .btn:active { transform: scale(0.96); }
+        
+        #current-score { font-size: 12vh; font-weight: 100; letter-spacing: -0.05em; transition: color 1s ease; }
+
+        .diff-btn { background: #f3f4f6; color: #9ca3af; }
+        .diff-btn.active { background: #000; color: #fff; }
+
+        .hidden { display: none !important; }
+
+        #top-nav {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 80px;
+            pointer-events: none;
+            z-index: 40;
+        }
+
+        #lives-display {
+            display: flex;
+            gap: 4px;
+            margin-top: 4px;
+        }
+        .heart {
+            width: 14px;
+            height: 14px;
+            fill: #ff4444;
+            transition: opacity 0.3s ease;
+        }
+        .heart.lost {
+            fill: #ccc;
+            opacity: 0.3;
+        }
+
+        #flash-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: red;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <div id="flash-overlay"></div>
+
+        <div id="p-left" class="pillar pillar-left angel-pillar">
+            <div id="design-l" class="pillar-design angel-design"></div>
+        </div>
+        
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="top-nav" class="hidden">
+            <div class="flex flex-col">
+                <button id="menu-btn" class="btn bg-black/5 backdrop-blur-sm border border-black/10 text-[10px] uppercase tracking-widest px-4 py-2 rounded-full hover:bg-black/10">Menu</button>
+                <div id="lives-display"></div>
+            </div>
+            <div class="text-right">
+                <div class="text-[8px] uppercase tracking-tighter opacity-40">Best</div>
+                <div id="high-score-display" class="text-sm font-medium">0</div>
+            </div>
+        </div>
+
+        <div id="ui-overlay">
+            <div id="start-screen" class="text-center p-8 bg-white/95 backdrop-blur-md border border-gray-200 shadow-2xl w-[320px] rounded-2xl pointer-events-auto">
+                <h1 class="text-3xl font-light text-gray-900 mb-1 tracking-[0.2em] uppercase">Descent</h1>
+                <div class="flex items-center justify-center gap-2 mb-6 opacity-40">
+                    <span class="text-[9px] uppercase tracking-widest">High Score</span>
+                    <span id="menu-high-score" class="text-[10px] font-bold">0</span>
+                </div>
+                
+                <div class="flex gap-2 justify-center mb-6">
+                    <button class="diff-btn btn py-2 px-4 text-[10px] tracking-widest uppercase rounded-lg active" data-diff="EASY">Easy</button>
+                    <button class="diff-btn btn py-2 px-4 text-[10px] tracking-widest uppercase rounded-lg" data-diff="MEDIUM">Med</button>
+                    <button class="diff-btn btn py-2 px-4 text-[10px] tracking-widest uppercase rounded-lg" data-diff="HARD">Hard</button>
+                </div>
+                <button id="start-btn" class="btn bg-black text-white py-4 px-6 text-[11px] tracking-[0.4em] uppercase hover:bg-gray-800 w-full rounded-xl">Begin</button>
+                <p class="text-[9px] text-gray-400 mt-4 uppercase tracking-[0.2em]">Reach 100 for Lucifer</p>
+            </div>
+
+            <div id="game-over-screen" class="hidden text-center p-8 bg-black/95 backdrop-blur-xl border border-red-900 shadow-2xl w-[300px] rounded-2xl pointer-events-auto">
+                <h2 class="text-xl font-light text-red-600 mb-2 tracking-[0.2em] uppercase">Fallen</h2>
+                <div class="text-white text-6xl font-thin mb-2" id="final-score">0</div>
+                <div class="text-red-500/50 text-[10px] tracking-widest uppercase mb-8">Best: <span id="over-high-score">0</span></div>
+                <button id="restart-btn" class="btn border border-white/20 text-white py-4 px-6 text-[11px] tracking-[0.4em] uppercase hover:bg-white hover:text-black w-full rounded-xl mb-3">Try Again</button>
+                <button id="back-to-menu-btn" class="btn text-white/40 py-2 px-6 text-[9px] tracking-[0.3em] uppercase hover:text-white w-full">Main Menu</button>
+            </div>
+
+            <div id="hud" class="hidden absolute top-0 left-0 w-full h-full">
+                <div class="absolute top-12 w-full text-center">
+                    <span id="current-score" class="text-black/10">0</span>
+                    <div id="char-label" class="text-[10px] tracking-[0.5em] uppercase mt-2 opacity-40">Angel</div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="p-right" class="pillar pillar-right angel-pillar">
+            <div id="design-r" class="pillar-design angel-design"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const flash = document.getElementById('flash-overlay');
+        
+        const ui = {
+            start: document.getElementById('start-screen'),
+            over: document.getElementById('game-over-screen'),
+            hud: document.getElementById('hud'),
+            topNav: document.getElementById('top-nav'),
+            score: document.getElementById('current-score'),
+            final: document.getElementById('final-score'),
+            label: document.getElementById('char-label'),
+            wrapper: document.getElementById('game-wrapper'),
+            pL: document.getElementById('p-left'),
+            pR: document.getElementById('p-right'),
+            dL: document.getElementById('design-l'),
+            dR: document.getElementById('design-r'),
+            diffBtns: document.querySelectorAll('.diff-btn'),
+            livesContainer: document.getElementById('lives-display'),
+            highScoreDisplays: [
+                document.getElementById('high-score-display'),
+                document.getElementById('menu-high-score'),
+                document.getElementById('over-high-score')
+            ]
+        };
+
+        const SETTINGS = {
+            EASY: { gravity: 0.22, jump: -5.5, gap: 0.35, spawn: 110, speed: 3.5, maxLives: 1 },
+            MEDIUM: { gravity: 0.26, jump: -6.0, gap: 0.30, spawn: 95, speed: 4.5, maxLives: 3 },
+            HARD: { gravity: 0.32, jump: -7.0, gap: 0.26, spawn: 80, speed: 5.5, maxLives: 5 }
+        };
+
+        let state = {
+            game: 'START',
+            difficulty: 'EASY',
+            bird: { y: 0, v: 0, size: 24 },
+            pipes: [],
+            score: 0,
+            frame: 0,
+            char: 'ANGEL',
+            lives: 1,
+            invincible: 0,
+            highScore: parseInt(localStorage.getItem('descent_highscore') || '0')
+        };
+
+        function initLivesUI() {
+            const max = SETTINGS[state.difficulty].maxLives;
+            ui.livesContainer.innerHTML = '';
+            for (let i = 0; i < max; i++) {
+                const heart = document.createElement('div');
+                heart.innerHTML = `<svg class="heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+                ui.livesContainer.appendChild(heart.firstChild);
+            }
+        }
+
+        function updateLivesUI() {
+            const hearts = ui.livesContainer.querySelectorAll('.heart');
+            hearts.forEach((h, i) => {
+                if (i >= state.lives) h.classList.add('lost');
+                else h.classList.remove('lost');
+            });
+        }
+
+        function triggerDamage() {
+            state.lives--;
+            state.invincible = 60;
+            updateLivesUI();
+            flash.style.opacity = '0.4';
+            setTimeout(() => flash.style.opacity = '0', 100);
+            if (state.lives <= 0) gameOver();
+        }
+
+        function updateHighScore() {
+            if (state.score > state.highScore) {
+                state.highScore = state.score;
+                localStorage.setItem('descent_highscore', state.highScore.toString());
+            }
+            ui.highScoreDisplays.forEach(el => el.innerText = state.highScore);
+        }
+
+        function resize() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+            state.bird.y = canvas.height / 2;
+            state.bird.size = Math.max(22, canvas.height * 0.035);
+        }
+
+        function updateEvolution() {
+            const s = state.score;
+            let nextChar = 'ANGEL';
+            
+            // Scaled Evolution to hit 100
+            if (s >= 100) nextChar = 'LUCIFER';
+            else if (s >= 65) nextChar = 'DEMON';
+            else if (s >= 30) nextChar = 'HUMAN';
+
+            if (state.char !== nextChar) {
+                state.char = nextChar;
+                ui.label.innerText = nextChar;
+                const classes = ['angel-pillar', 'human-pillar', 'demon-pillar', 'lucifer-pillar'];
+                [ui.pL, ui.pR].forEach(p => {
+                    p.classList.remove(...classes);
+                    p.classList.add(`${nextChar.toLowerCase()}-pillar`);
+                });
+                const wrapperBg = (nextChar === 'ANGEL') ? "#fff" : (nextChar === 'HUMAN') ? "#334155" : (nextChar === 'DEMON') ? "#1a0505" : "#050000";
+                ui.wrapper.style.background = wrapperBg;
+                const isDark = (nextChar !== 'ANGEL');
+                ui.score.style.color = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+                ui.label.style.color = isDark ? '#fff' : '#000';
+                document.getElementById('menu-btn').style.color = isDark ? '#fff' : '#000';
+                document.getElementById('menu-btn').style.borderColor = isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)';
+                ui.highScoreDisplays[0].parentElement.style.color = isDark ? '#fff' : '#000';
+            }
+        }
+
+        function drawBird() {
+            if (state.invincible > 0 && Math.floor(state.frame / 5) % 2 === 0) return;
+            ctx.save();
+            ctx.translate(canvas.width * 0.35, state.bird.y);
+            const rot = Math.min(Math.PI/4, Math.max(-Math.PI/6, state.bird.v * 0.1));
+            ctx.rotate(rot);
+            const size = state.bird.size;
+            
+            if (state.char === 'ANGEL') {
+                ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.arc(0, -size*0.4, size*0.9, 0, Math.PI*2); ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.shadowBlur = 10; ctx.shadowColor = '#fff';
+                ctx.beginPath(); ctx.arc(0, 0, size * 0.8, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#f0f0f0'; ctx.beginPath();
+                ctx.ellipse(-size*0.5, 0, size*0.8, size*0.4, -0.5, 0, Math.PI*2); ctx.fill();
+            } else if (state.char === 'HUMAN') {
+                ctx.fillStyle = '#0f172a';
+                ctx.shadowBlur = 10; ctx.shadowColor = '#64748b';
+                ctx.beginPath(); ctx.arc(0, 0, size * 0.7, 0, Math.PI * 2); ctx.fill();
+            } else if (state.char === 'DEMON') {
+                ctx.fillStyle = '#900';
+                ctx.shadowBlur = 20; ctx.shadowColor = '#f00';
+                ctx.beginPath(); ctx.arc(0, 0, size * 0.9, 0, Math.PI * 2); ctx.fill();
+                // Horns
+                ctx.fillStyle = '#000';
+                ctx.beginPath(); ctx.moveTo(-5, -size*0.5); ctx.lineTo(-size, -size); ctx.lineTo(0, -size*0.3); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(5, -size*0.5); ctx.lineTo(size, -size); ctx.lineTo(0, -size*0.3); ctx.fill();
+            } else {
+                ctx.fillStyle = '#000';
+                ctx.shadowBlur = 30; ctx.shadowColor = '#f00';
+                ctx.beginPath(); ctx.arc(0, 0, size * 1.0, 0, Math.PI * 2); ctx.fill();
+                // Red glowing eye
+                ctx.fillStyle = '#f00';
+                ctx.beginPath(); ctx.arc(size*0.3, 0, size*0.15, 0, Math.PI*2); ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function drawPipes() {
+            const h = canvas.height;
+            const w = 75;
+            state.pipes.forEach(p => {
+                ctx.save();
+                let grad = ctx.createLinearGradient(p.x, 0, p.x + w, 0);
+                if (state.char === 'ANGEL') {
+                    grad.addColorStop(0, '#444'); grad.addColorStop(0.5, '#999'); grad.addColorStop(1, '#444');
+                    ctx.strokeStyle = '#000';
+                } else if (state.char === 'HUMAN') {
+                    grad.addColorStop(0, '#1e293b'); grad.addColorStop(0.5, '#64748b'); grad.addColorStop(1, '#1e293b');
+                    ctx.strokeStyle = '#fff';
+                } else {
+                    grad.addColorStop(0, '#200'); grad.addColorStop(0.5, '#f00'); grad.addColorStop(1, '#200');
+                    ctx.strokeStyle = '#ff0';
+                }
+                ctx.fillStyle = grad; ctx.lineWidth = 3;
+                const drawPart = (y, height) => {
+                    ctx.fillRect(p.x, y, w, height); ctx.strokeRect(p.x, y, w, height);
+                    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(p.x + w*0.4, y, 4, height);
+                    ctx.fillStyle = grad;
+                };
+                const gapH = h * SETTINGS[state.difficulty].gap;
+                drawPart(0, p.top);
+                drawPart(p.top + gapH, h - (p.top + gapH));
+                ctx.restore();
+            });
+        }
+
+        function update() {
+            if (state.game !== 'PLAYING') return;
+            const s = SETTINGS[state.difficulty];
+            state.bird.v += s.gravity;
+            state.bird.y += state.bird.v;
+            state.frame++;
+            if (state.invincible > 0) state.invincible--;
+
+            const scroll = (state.frame * s.speed) % 100;
+            ui.dL.style.transform = `translate3d(0, ${scroll}px, 0)`;
+            ui.dR.style.transform = `translate3d(0, ${scroll}px, 0)`;
+
+            if (state.frame % s.spawn === 0) {
+                const gapH = canvas.height * s.gap;
+                state.pipes.push({ x: canvas.width, top: Math.random() * (canvas.height - gapH - 120) + 60, passed: false });
+            }
+
+            for (let i = state.pipes.length - 1; i >= 0; i--) {
+                const p = state.pipes[i];
+                p.x -= s.speed;
+                const birdX = canvas.width * 0.35;
+                const hit = state.bird.size * 0.6;
+                
+                if (state.invincible <= 0 && birdX + hit > p.x && birdX - hit < p.x + 75) {
+                    const gapH = canvas.height * s.gap;
+                    if (state.bird.y - hit < p.top || state.bird.y + hit > p.top + gapH) {
+                        triggerDamage();
+                    }
+                }
+                if (!p.passed && p.x + 75 < birdX) {
+                    p.passed = true;
+                    state.score++;
+                    ui.score.innerText = state.score;
+                    updateEvolution();
+                }
+                if (p.x < -100) state.pipes.splice(i, 1);
+            }
+            if (state.bird.y > canvas.height || state.bird.y < 0) gameOver();
+        }
+
+        function gameOver() {
+            state.game = 'OVER';
+            updateHighScore();
+            ui.final.innerText = state.score;
+            ui.over.classList.remove('hidden');
+            ui.hud.classList.add('hidden');
+            ui.topNav.classList.add('hidden');
+        }
+
+        function showMenu() {
+            state.game = 'START';
+            updateHighScore();
+            ui.start.classList.remove('hidden');
+            ui.over.classList.add('hidden');
+            ui.hud.classList.add('hidden');
+            ui.topNav.classList.add('hidden');
+            state.score = 0;
+            updateEvolution();
+        }
+
+        function loop() {
+            ctx.fillStyle = (state.char === 'ANGEL') ? '#fff' : 
+                           (state.char === 'HUMAN') ? '#334155' : 
+                           (state.char === 'DEMON') ? '#1a0505' : '#050000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            update();
+            drawPipes();
+            drawBird();
+            requestAnimationFrame(loop);
+        }
+
+        function start() {
+            state.game = 'PLAYING';
+            state.score = 0;
+            state.frame = 0;
+            state.pipes = [];
+            state.bird.y = canvas.height / 2;
+            state.bird.v = 0;
+            state.char = '';
+            state.invincible = 0;
+            state.lives = SETTINGS[state.difficulty].maxLives;
+            ui.score.innerText = '0';
+            ui.start.classList.add('hidden');
+            ui.over.classList.add('hidden');
+            ui.hud.classList.remove('hidden');
+            ui.topNav.classList.remove('hidden');
+            initLivesUI();
+            updateHighScore();
+            updateEvolution();
+        }
+
+        const jump = () => { if (state.game === 'PLAYING') state.bird.v = SETTINGS[state.difficulty].jump; };
+
+        window.addEventListener('mousedown', (e) => {
+            if (ui.start.contains(e.target) || ui.over.contains(e.target) || e.target.id === 'menu-btn') return;
+            jump();
+        });
+        
+        window.addEventListener('touchstart', (e) => {
+            if (state.game === 'PLAYING' && e.target.id !== 'menu-btn') {
+                e.preventDefault();
+                jump();
+            }
+        }, { passive: false });
+
+        ui.diffBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                ui.diffBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.difficulty = btn.dataset.diff;
+            });
+        });
+
+        document.getElementById('start-btn').onclick = start;
+        document.getElementById('restart-btn').onclick = start;
+        document.getElementById('menu-btn').onclick = showMenu;
+        document.getElementById('back-to-menu-btn').onclick = showMenu;
+
+        window.onload = () => { updateHighScore(); resize(); requestAnimationFrame(loop); };
+        window.onresize = resize;
+    </script>
+</body>
+</html>
